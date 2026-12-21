@@ -1,0 +1,33 @@
+subscription:
+  provider: lastdep
+  url: ""
+  user_agent: FlClashX/v0.5.12 Platform/macos
+  device:
+    hwid: auto
+    os: macOS
+    os_version: ""
+    model: ""
+  timeout: 40s
+router:
+  host: ""
+  port: 22
+  user: root
+  identity_file: ""
+  timeout: 10s
+nikki:
+  config_path: /etc/nikki/profiles/custom.yaml
+  proxy_name: PROXY
+  restart_command: /etc/init.d/nikki restart
+  backup:
+    directory: /etc/nikki/backups/nikki-proxy-switcher
+    retention: 10
+  rollback:
+    enabled: true
+    timeout: 1m0s
+healthcheck:
+  url: https://www.gstatic.com/generate_204
+  timeout: 5s
+  concurrency: 8
+storage:
+  cache_dir: ~/.cache/nikki-proxy-switcher
+  data_dir: ~/.local/share/nikki-proxy-switcher
