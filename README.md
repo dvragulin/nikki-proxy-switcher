@@ -1,38 +1,31 @@
 # Nikki Proxy Switcher
 
-Download a LastDep subscription, measure proxy latency from your computer, and
-switch one named proxy in an existing [Nikki](https://github.com/nikkinikki-org/OpenWrt-nikki)
-profile on OpenWrt. Use the terminal interface or run individual commands.
-
-You can browse and test proxies without a router. The app embeds Mihomo for
-local checks. It does not create a TUN interface, open a local proxy port, or
-change your computer's network settings.
-
-[Install](#install) · [First run](#first-run) · [Connect to Nikki](#connect-to-nikki) · [Releases](#releases)
+Browse a Clash/Mihomo subscription, test proxies from your computer, and replace
+one named proxy in an [OpenWrt Nikki](https://github.com/nikkinikki-org/OpenWrt-nikki)
+profile over SSH. Browsing and latency tests work without a router or VPN client.
 
 ## Install
 
-Download the archive for the **computer running the app** and `SHA256SUMS`
-from [GitHub Releases](https://github.com/dvragulin/nikki-proxy-switcher/releases).
-Use `uname -sm` to identify your platform.
+Download the archive for your computer and `SHA256SUMS` from
+[GitHub Releases](https://github.com/dvragulin/nikki-proxy-switcher/releases).
 
-| Computer | Archive suffix |
+| `uname -sm` | Archive suffix |
 | --- | --- |
-| macOS, Apple silicon | `darwin-arm64.tar.gz` |
-| macOS, Intel | `darwin-amd64.tar.gz` |
-| Linux, x86-64 | `linux-amd64.tar.gz` |
-| Linux, ARM64 | `linux-arm64.tar.gz` |
+| `Darwin arm64` | `darwin-arm64.tar.gz` |
+| `Darwin x86_64` | `darwin-amd64.tar.gz` |
+| `Linux x86_64` | `linux-amd64.tar.gz` |
+| `Linux aarch64` | `linux-arm64.tar.gz` |
 
-For example, on an Apple silicon Mac, run the following in the download
-directory. Replace the version with the release you downloaded.
+In the download directory, set `archive` to the filename you downloaded.
+This example uses macOS on Apple silicon.
 
 ```sh
 archive=nikki-proxy-switcher-v1.0.1-darwin-arm64.tar.gz
 grep -F "  $archive" SHA256SUMS | shasum -a 256 -c -
 ```
 
-Check for `OK` before extracting. On Linux you can use `sha256sum -c -`
-instead of `shasum -a 256 -c -`.
+On Linux, use `sha256sum -c -` if `shasum` is unavailable. Continue only if the
+checksum reports `OK`.
 
 ```sh
 tar -xzf "$archive"
@@ -42,53 +35,67 @@ export PATH="$HOME/.local/bin:$PATH"
 nikki-proxy-switcher version
 ```
 
-Add the `export` line to your shell profile to keep the command available
-in new terminals. The release binaries are unsigned. If your system requires
-a trusted signature, use the source build below.
+Add the `export` line to your shell profile for future sessions. Release binaries
+are unsigned.
 
 ### Build from source
 
-With Go 1.26 or later, Git, and Make installed, run these commands from a terminal.
-If you already have the repository, start with `make build` in its root.
+Building from source requires Go 1.26 or later, Git, and Make.
 
 ```sh
 git clone https://github.com/dvragulin/nikki-proxy-switcher.git
 cd nikki-proxy-switcher
 make build
 export PATH="$PWD/bin:$PATH"
-nikki-proxy-switcher version
 ```
 
 ## First run
 
-1. Run `nikki-proxy-switcher init`. This creates
-   `~/.config/nikki-proxy-switcher/config` with owner-only permissions.
-   If the file exists, open it directly. The command never overwrites it.
-2. Open that file in a text editor. Set `subscription.url` to your personal
-   LastDep HTTPS link. Keep the token out of shell history, screenshots, and Git.
-3. On macOS, leave `subscription.device.hwid` set to `auto`. On Linux,
-   enter the registered device ID supplied for your subscription. The ID
-   accepts 10–64 letters, digits, `=` or `-`. Set `device.os` to match the
-   device. The default user agent requests a Clash/Mihomo profile.
-4. Leave `router.host` empty until you want to use SSH.
+Run `nikki-proxy-switcher init` to create `~/.config/nikki-proxy-switcher/config.yaml`
+with owner-only permissions. If the file exists, edit it directly.
+Use `--config ~/path/to/config.yaml` to select a different file.
 
-The minimum configuration on macOS looks like this. Replace the placeholder
-with your actual link. See the [complete example](examples/config.example.yaml)
-for the remaining defaults.
+In `config.yaml`, use the placeholder below or set `subscription.url` to the
+HTTPS link from your provider. See the [example configuration](examples/config.example.yaml)
+for all default settings.
 
 ```yaml
 subscription:
-  url: "https://sub.lastdep.net/REPLACE_WITH_YOUR_TOKEN"
-  device:
-    hwid: auto
+  url: "${NIKKI_SWITCHER_SUB_URL}"
 ```
 
-Run `nikki-proxy-switcher` and press **r** to download the subscription.
-The first launch starts with an empty catalog. Once the rows appear, press
-**t** to check the selected server or **T** to check all servers. Measurements
-reflect connectivity from this computer. The router may see different results.
+A nonempty `NIKKI_SWITCHER_SUB_URL` takes precedence over the URL in the file.
+To set it for this session without saving the link in shell history, paste the
+URL at the prompt in Bash or Zsh.
 
-For a command-line workflow, use the exact proxy name printed by `list`.
+```sh
+printf 'Subscription URL: ' && IFS= read -rs NIKKI_SWITCHER_SUB_URL &&
+  export NIKKI_SWITCHER_SUB_URL && printf '\n'
+```
+
+The provider receives your device ID. On macOS, keep `subscription.device.hwid`
+at `auto`. On Linux, enter the registered ID (10–64 ASCII letters, digits,
+`=` or `-`) and set `subscription.device.os` to match the device.
+
+Start `nikki-proxy-switcher` and **press r to download the catalog**.
+Press **t** to test the selected proxy. Later launches use the last valid download.
+
+| Key | Action |
+| --- | --- |
+| ↑ / ↓ or k / j | Move through the list |
+| / then Enter | Filter by name, address, or type |
+| s | Sort by latency or name |
+| r | Refresh in subscription order and keep the filter |
+| t / T | Test the selected proxy or all proxies |
+| u | Refresh router status |
+| Enter | Review a proxy change |
+| b then Enter | Choose a backup to restore |
+| y / Esc | Confirm or cancel |
+| ? / q | Show help or quit |
+
+### Command line
+
+Use an exact proxy name from `list` in place of `Finland 01`.
 
 ```sh
 nikki-proxy-switcher fetch
@@ -97,71 +104,41 @@ nikki-proxy-switcher test "Finland 01"
 nikki-proxy-switcher test --all
 ```
 
-`fetch` updates the cache and writes the original YAML to
-`lastdep-YYYYMMDD-HHMMSS.yaml` in the current directory. Use
-`fetch --output ~/Downloads/subscription.yaml` for another destination.
-Existing exports are preserved. Pressing **r** in the terminal interface
-updates only the cache. A failed download leaves the last valid catalog available.
-
-### Keyboard shortcuts
-
-| Key | Action |
-| --- | --- |
-| ↑ / ↓ or k / j | Move through the list |
-| / then Enter | Filter by name, address, or type |
-| s | Toggle sorting by latency or name |
-| r | Refresh and restore LastDep order, keeping the search filter |
-| t / T | Test the selected proxy or all proxies |
-| u | Read the router and service status |
-| Enter | Review the selected change |
-| b then Enter | Select a backup to restore |
-| y | Confirm the pending change |
-| Esc | Cancel the operation, close a dialog, or clear the search |
-| ? / q | Show help or quit |
+Both `fetch` and **r** update the cache. `fetch` also saves the original YAML
+to `subscription-YYYYMMDD-HHMMSS.yaml` in the current directory. Use
+`fetch --output ~/Downloads/subscription.yaml` to choose a new file.
+**The export and cache contain credentials.** Existing exports are never overwritten.
 
 ## Connect to Nikki
 
-Skip this section for local testing. The computer needs OpenSSH. The router
-needs a running Nikki installation, a file-based profile, and SSH access
-with permission to read and replace that profile, create backups, and restart Nikki.
+Leave `router.host` empty for local testing. To switch proxies over SSH, the
+router account needs permission to replace the profile, write backups, and
+restart Nikki.
 
-1. In LuCI, select the profile you want to manage. Find the absolute path of
-   that file and the name of the proxy to replace under `proxies`. The name
-   must occur exactly once. Use the name of the individual proxy entry.
-2. Verify the router's SSH host key and configure key-based login or SSH Agent.
-   Check that a non-interactive connection works, for example with
-   `ssh -o BatchMode=yes root@192.168.1.1 /etc/init.d/nikki status`.
-3. Edit the existing `router` and `nikki` sections of the app configuration.
-   Replace these sample values with your own.
+1. In LuCI, select a file-based profile. Find the entry you want to replace
+   under `proxies`. Its name must occur exactly once.
+2. Verify the router's SSH host key and set up key-based login. Check access
+   with `ssh -o BatchMode=yes root@192.168.1.1 /etc/init.d/nikki status`,
+   using your router's address.
+3. Edit the existing `router` and `nikki` sections in `config.yaml`.
+   Use the name from the router profile for `proxy_name`.
 
 ```yaml
 router:
   host: "192.168.1.1"
-  port: 22
   user: root
   identity_file: "~/.ssh/id_ed25519"
-  timeout: 10s
 nikki:
   config_path: /etc/nikki/profiles/custom.yaml
   proxy_name: PROXY
   run_dir: /etc/nikki/run
-  restart_command: /etc/init.d/nikki restart
-  backup:
-    directory: /etc/nikki/backups/nikki-proxy-switcher
-    retention: 10
-  rollback:
-    enabled: true
-    timeout: 60s
 ```
 
-Use `~/` for local paths. Literal `$HOME` in YAML is not expanded.
-An empty `identity_file` lets OpenSSH select the key. Remote paths must be
-absolute. Set `nikki.run_dir` to the directory passed to Mihomo with `-d`
-by the Nikki service. This is where Mihomo resolves relative rules and geodata.
+Leave `identity_file` empty for OpenSSH to choose the key. Use `~/` for local
+paths and absolute paths on the router. Match `run_dir` to Nikki's Mihomo `-d`
+directory so validation can find rules and geodata.
 
-### Check before applying
-
-These commands read the current profile and backups without changing the router.
+### Preview a change
 
 ```sh
 nikki-proxy-switcher status
@@ -169,74 +146,38 @@ nikki-proxy-switcher backups
 nikki-proxy-switcher apply "Finland 01" --dry-run
 ```
 
-The app compares connection settings while ignoring the proxy name.
-A dot marks matching rows. Multiple matches are reported together.
-Dry-run checks the proposed YAML locally. The router's Mihomo validation
-runs during the actual update.
+These commands only read from the router. A dot marks proxies that match the
+current connection settings. The dry run checks the proposed YAML locally.
+The router runs Mihomo validation during an actual update if Mihomo is available.
 
 ### Apply or restore
 
-**These commands can replace the router profile and restart Nikki immediately.**
-The terminal interface asks for confirmation. The CLI treats the command itself
-as confirmation.
+**The CLI can replace the profile and restart Nikki immediately.** The terminal
+interface asks you to confirm with **y**.
 
-```sh
-nikki-proxy-switcher apply "Finland 01"
-nikki-proxy-switcher rollback
-nikki-proxy-switcher rollback "filename-from-backups"
-```
+| Command | Effect |
+| --- | --- |
+| `nikki-proxy-switcher apply "Finland 01"` | Replace the proxy entry, keeping its name. Identical settings skip the restart. |
+| `nikki-proxy-switcher rollback` | Restore the newest backup that differs from the current profile. |
+| `nikki-proxy-switcher rollback "filename-from-backups"` | Restore a specific backup by filename. |
 
-Applying replaces the entire proxy entry and keeps its configured name.
-An identical proxy requires no restart. The app leaves profile selection,
-routing rules, DNS, and firewall management to Nikki.
-
-A backup contains the **whole original profile**. Without a filename, rollback
-restores the latest different backup. By default, the router retains ten copies
-per profile. With automatic rollback enabled, a detached process on the router
-waits up to 60 seconds for confirmation over a second SSH connection. If the
-connection is lost, it attempts to restore the previous file and restart Nikki.
-Allow enough time for the restart and reconnection. A router reboot interrupts
-this safeguard. The router needs `sha256sum`, `timeout`, `nohup`, and `setsid`.
+Rollback restores the **entire profile**. By default, the router keeps ten
+backups per profile. If a second SSH connection fails to confirm the change
+within 60 seconds, the router attempts to restore the previous file and restart
+Nikki. A reboot interrupts this safeguard. The router needs `sha256sum`,
+`timeout`, `nohup`, and `setsid`.
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| `catalog unavailable` or `not downloaded` | Press **r** or run `fetch`. Verify the subscription URL and registered HWID. |
-| Subscription rejected | Use the original HTTPS URL on `sub.lastdep.net`. Check the device limit. Redirects and placeholder profiles are rejected. |
-| SSH unavailable | Check the host, port, user, known host key, and private key path. |
-| Managed proxy missing | Check the selected file in LuCI and the exact `nikki.proxy_name`. |
-| Mihomo blocked a path | Compare `nikki.run_dir` with the service's `-d` directory and check file-backed rules. |
-| A proxy times out | Check `healthcheck.url`, `timeout`, and `concurrency`. Defaults are Google's generate_204 endpoint, 5 seconds, and 8 workers. |
+| `catalog unavailable` | Press **r**. Check the URL, device ID, and device limit if the download fails. |
+| Subscription rejected | Use a direct HTTPS link with one token in the path. The YAML must include proxy groups and at least one valid VLESS proxy. |
+| SSH fails | Check the host key, port, user, and key path. Use `~/` because YAML paths do not expand `$HOME`. |
+| Managed proxy missing | Check `nikki.config_path` and the exact proxy name in that file. |
+| Mihomo rejected the profile | Check `nikki.run_dir`, file permissions, rule providers, and geodata on the router. |
+| Tests time out | Check `healthcheck.url`, `healthcheck.timeout` (5s), and `healthcheck.concurrency` (8). |
 
-Use `--config ~/path/to/config` with any command to choose another configuration.
-The default cache is `~/.cache/nikki-proxy-switcher/`. It contains credentials
-in `subscriptions/lastdep.yaml` and test results in `healthchecks.json`.
-Update metadata lives in `~/.local/share/nikki-proxy-switcher/state.yaml`.
-Use separate storage directories for different subscriptions.
-
-## Releases
-
-Run `make check` for local checks. Run `make package VERSION=v1.0.1` to build
-all four archives and `SHA256SUMS` under `dist/packages/v1.0.1/` without publishing.
-
-The [GitHub Actions workflow](https://github.com/dvragulin/nikki-proxy-switcher/actions/workflows/ci.yml) runs `go vet` and
-`go test` on pull requests, pushes to `main` or `master`, and stable version tags.
-To publish, commit the project including `.github/workflows/ci.yml` and push
-the branch to GitHub. Enable Actions and allow the release job to write repository
-contents. From the commit you want to release, push an unused version tag.
-The built-in `GITHUB_TOKEN` is sufficient.
-
-```sh
-git tag v1.0.1
-git push origin v1.0.1
-```
-
-After the tests pass, Actions builds the archives, checks their SHA-256 sums,
-and creates the GitHub Release using the repository token. The tag supplies
-the version printed by the binary. The workflow does not replace existing releases.
-
-## License
-
-[GNU General Public License v3.0](LICENSE). See the [architecture](https://github.com/dvragulin/nikki-proxy-switcher/blob/master/docs/architecture.md)
-and [development notes](https://github.com/dvragulin/nikki-proxy-switcher/blob/master/docs/roadmap.md) in Russian for implementation details.
+[Architecture and storage](https://github.com/dvragulin/nikki-proxy-switcher/blob/master/docs/architecture.md) ·
+[Testing and releases](https://github.com/dvragulin/nikki-proxy-switcher/blob/master/docs/roadmap.md) ·
+[GPL v3.0](LICENSE)

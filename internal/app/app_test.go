@@ -19,10 +19,12 @@ type roundtrip func(*http.Request) (*http.Response, error)
 
 func (r roundtrip) RoundTrip(req *http.Request) (*http.Response, error) { return r(req) }
 func TestFetchAndOfflineCache(t *testing.T) {
+	const override = "https://sub.example.org/synthetic-override"
+	t.Setenv("NIKKI_SWITCHER_SUB_URL", override)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	conf := filepath.Join(home, "config")
-	err := os.WriteFile(conf, []byte("subscription:\n  url: https://sub.lastdep.net/synthetic\n  device: {hwid: Synthetic1234}\n"), 0600)
+	conf := filepath.Join(home, "config.yaml")
+	err := os.WriteFile(conf, []byte("subscription:\n  url: https://sub.example.com/synthetic\n  device: {hwid: Synthetic1234}\n"), 0600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,6 +37,9 @@ proxy-groups: [{name: A, type: select, proxies: [node]}]
 	old := http.DefaultTransport
 	defer func() { http.DefaultTransport = old }()
 	http.DefaultTransport = roundtrip(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != override {
+			t.Fatal("request did not use URL from environment")
+		}
 		if r.Header.Get("x-hwid") != "Synthetic1234" || r.Header.Values("x-device-model") != nil || r.Header.Values("x-ver-os") != nil {
 			t.Fatal("headers")
 		}

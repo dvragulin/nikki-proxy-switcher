@@ -1,27 +1,37 @@
-# Этапы разработки
+# Testing and releases
 
-| Версия | Реализовано | Проверки |
-|---|---|---|
-| 0.1.0 | init, fetch, HWID, валидация, безопасный экспорт | httptest с TLS и gzip, тайм-аут, редиректы, лимиты, конкурирующая запись |
-| 0.2.0 | Каталог, SHA-256, list, кеш, сравнение версий | Порядок полей, вложенные параметры, массивы, неоднозначность совпадений |
-| 0.3.0 | Локальные адаптеры Mihomo, test, отмена и прогресс | Изолированный VLESS, локальный CONNECT, unified-delay, параллельность, инвалидация кеша |
-| 0.4.0 | SSH, status, apply, backups, rollback | Локальный стенд с имитацией сервиса, конкуренция, потеря подтверждения, ошибки восстановления |
-| 0.5.0 | TUI по умолчанию | Поиск, сортировка, ширина терминала, подтверждения |
-| 1.0.0 | Интеграционные тесты, документация и локальные сборки | make check, go mod verify, make release |
+## Open verification tasks
 
-## 1.0.1
+- On a test router with console access, apply a proxy and restore a backup.
+  Compare the restored file with the original and check Nikki's status.
+- Interrupt SSH during restart. Verify that the watchdog restores the profile
+  after the timeout and that Nikki starts with the restored file.
+- Run the release binaries on Intel macOS, Linux x86-64, and Linux ARM64.
 
-- При запуске и обновлении через `r` отображается исходный порядок LastDep.
-- Валидация профиля использует рабочий каталог Nikki. Ошибки недоступных
-  путей, геоданных, провайдеров правил и синтаксиса показываются отдельно.
+Local tests use synthetic profiles and stand-ins for Nikki, Mihomo, and
+`setsid`. Checks on OpenWrt 25.12.5 with Nikki 2026.04.08 and Mihomo 1.19.29
+were read-only.
 
-## Границы проверки
+## Build and publish
 
-Тесты используют синтетические данные. Скрипты замены и отката проверяются
-временным локальным стендом с имитацией init-скрипта, Mihomo и setsid.
-Установленная на целевой системе связка OpenWrt 25.12.5, Nikki 2026.04.08
-и Mihomo 1.19.29 обследована только в режиме чтения. Реальная запись,
-отказ SSH во время перезапуска и восстановление на устройстве не проверялись.
-Для полноценной приёмки нужен отдельный стенд OpenWrt с доступом через консоль.
-Бинарники для других платформ требуют запуска на целевых системах.
-Публикация, подпись и нотарификация сборок не выполняются автоматически.
+- `make check` formats Go files, runs vet, tests, and the race detector, then builds the local binary.
+- `make release` cross-compiles the four binaries into `dist/`.
+- `make package VERSION=v1.0.1` builds the archives and `SHA256SUMS` in `dist/packages/v1.0.1/`.
+
+The [CI workflow](../.github/workflows/ci.yml) runs `go vet` and `go test` on
+pull requests, pushes to `main` or `master`, and version tags. To publish,
+push a new `vX.Y.Z` tag from the release commit. After tests pass, the release
+job builds the archives, verifies their checksums, and creates a GitHub Release.
+It uses the built-in `GITHUB_TOKEN` with `contents: write`.
+
+## Version history
+
+| Version | Changes |
+| --- | --- |
+| 1.0.1 | Restore subscription order on startup and refresh. Validate profiles in Nikki's working directory and distinguish path, geodata, rule provider, and syntax errors. |
+| 1.0.0 | Integration tests and local builds for macOS and Linux |
+| 0.5.0 | Interactive proxy list, search, sorting, and confirmation prompts |
+| 0.4.0 | SSH status checks, profile updates, backups, and rollback |
+| 0.3.0 | Local latency tests, progress, and cancellation |
+| 0.2.0 | Cached proxy list and fingerprint comparison |
+| 0.1.0 | Configuration, device ID, subscription download, validation, and export |

@@ -10,6 +10,7 @@ import (
 )
 
 func TestConfig(t *testing.T) {
+	t.Setenv(SubscriptionURLEnv, "")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	p, e := Expand("~/test")
@@ -21,8 +22,8 @@ func TestConfig(t *testing.T) {
 	if e != nil || readErr != nil || !bytes.Equal(data, example) {
 		t.Fatal("init template and example differ")
 	}
-	base := "subscription:\n  url: https://sub.lastdep.net/synthetic\n"
-	for _, extra := range []string{"", "  timeout: 1s\n  device: {hwid: TestDevice123}", "  timeout: -1s", "  bad: secret", "  timeout: secret", "---\n{}", "  provider: other"} {
+	base := "subscription:\n  url: https://sub.example.com/synthetic\n"
+	for _, extra := range []string{"", "  timeout: 1s\n  device: {hwid: TestDevice123}", "  timeout: -1s", "  bad: secret", "  timeout: secret", "---\n{}", "  provider: example"} {
 		if err := os.WriteFile(p, []byte(base+extra), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -41,5 +42,44 @@ func TestConfig(t *testing.T) {
 				t.Fatalf("invalid config: %v", err)
 			}
 		}
+	}
+}
+
+func TestSubscriptionURLFromEnvironment(t *testing.T) {
+	const fileURL = "https://sub.example.com/file-token"
+	const envURL = "https://sub.example.com/env-token"
+	p := filepath.Join(t.TempDir(), "config.yaml")
+	for _, tc := range []struct{ name, field, env, want string }{
+		{"braced", "${NIKKI_SWITCHER_SUB_URL}", envURL, envURL},
+		{"short", "$NIKKI_SWITCHER_SUB_URL", envURL, envURL},
+		{"name", "NIKKI_SWITCHER_SUB_URL", envURL, envURL},
+		{"empty field", "", envURL, envURL},
+		{"override", fileURL, " " + envURL + "\n", envURL},
+		{"fallback", fileURL, "", fileURL},
+		{"missing variable", "${NIKKI_SWITCHER_SUB_URL}", "", ""},
+		{"missing short", "$NIKKI_SWITCHER_SUB_URL", "", ""},
+		{"missing bare", "NIKKI_SWITCHER_SUB_URL", "", ""},
+		{"unrelated variable", "${OTHER_VALUE}", "", "${OTHER_VALUE}"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv(SubscriptionURLEnv, tc.env)
+			t.Setenv("OTHER_VALUE", "synthetic")
+			data := []byte("subscription:\n  url: \"" + tc.field + "\"\n")
+			if err := os.WriteFile(p, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			c, err := Load(p)
+			if err != nil || c.Subscription.URL != tc.want {
+				t.Fatal("unexpected subscription URL resolution", err)
+			}
+			template, err := Template()
+			if err != nil || bytes.Contains(template, []byte(envURL)) {
+				t.Fatal("URL leaked into init template")
+			}
+			got, err := os.ReadFile(p)
+			if err != nil || !bytes.Equal(got, data) {
+				t.Fatal("configuration changed")
+			}
+		})
 	}
 }

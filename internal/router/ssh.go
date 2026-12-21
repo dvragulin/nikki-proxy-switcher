@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -51,6 +52,10 @@ func (s SSH) Run(ctx context.Context, command string, input []byte, extra time.D
 	}
 	args = append(args, "--", c.Host, command)
 	cmd := exec.CommandContext(ctx, "ssh", args...)
+	// Keep the subscription token out of SSH and any configured SendEnv rules.
+	cmd.Env = slices.DeleteFunc(cmd.Environ(), func(entry string) bool {
+		return strings.HasPrefix(entry, config.SubscriptionURLEnv+"=")
+	})
 	cmd.Stdin = bytes.NewReader(input)
 	var out limitedBuffer
 	cmd.Stdout = &out

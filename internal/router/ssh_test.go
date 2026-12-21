@@ -10,8 +10,9 @@ import (
 )
 
 func TestSSH(t *testing.T) {
+	t.Setenv(config.SubscriptionURLEnv, "synthetic")
 	dir := t.TempDir()
-	if err := os.WriteFile(dir+"/ssh", []byte("#!/bin/sh\nprintf '%s\\n' \"$@\"\n"), 0700); err != nil {
+	if err := os.WriteFile(dir+"/ssh", []byte("#!/bin/sh\ntest -z \"$NIKKI_SWITCHER_SUB_URL\" || exit 1\nprintf '%s\\n' \"$@\"\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)

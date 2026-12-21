@@ -25,7 +25,9 @@ func Resolve(ctx context.Context, value string) (string, error) {
 	if runtime.GOOS != "darwin" {
 		return "", errors.New("automatic HWID is available only on macOS, set device.hwid explicitly")
 	}
-	out, err := exec.CommandContext(ctx, "/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice").Output()
+	cmd := exec.CommandContext(ctx, "/usr/sbin/ioreg", "-rd1", "-c", "IOPlatformExpertDevice")
+	cmd.Env = []string{} // ioreg needs no environment, including subscription credentials.
+	out, err := cmd.Output()
 	if err != nil {
 		return "", errors.New("cannot read device identity with ioreg")
 	}

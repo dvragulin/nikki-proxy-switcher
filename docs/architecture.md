@@ -1,113 +1,93 @@
-# Архитектура
+# Architecture
 
-Nikki Proxy Switcher собран как один Go-бинарник. Вслед за Gitmate точка
-входа задаёт версию и контекст с SIGINT/SIGTERM. Логика приложения общая
-для Cobra и Bubble Tea. Приложение работает до завершения команды или TUI.
+The Cobra CLI and Bubble Tea interface call the same operations in
+[internal/app](../internal/app). Running the binary without arguments opens
+the proxy list. Closing it stops local checks. A rollback timer already
+running on the router continues independently.
 
-```text
-cmd/nikki-proxy-switcher
- └─ internal/cli ── internal/tui
-          └──────────────┴── internal/app
-                              ├─ config, device, subscription
-                              ├─ proxy, healthcheck, storage
-                              └─ nikki ── router
-```
+## Subscription download
 
-## Подписка и файлы
+[config](../internal/config) loads one YAML document over the defaults used by
+`init` and rejects unknown fields. Only `subscription.url` supports the
+`${NIKKI_SWITCHER_SUB_URL}` placeholder. A nonempty environment value takes
+precedence. The app removes this variable from the environment of `ssh` and `ioreg`.
 
-Конфигурация загружается поверх значений по умолчанию. Неизвестные поля
-и дополнительные документы YAML отклоняются. Шаблон для init генерируется
-из тех же значений. Соответствие примеру проверено тестом.
+On macOS, `hwid: auto` reads `IOPlatformUUID` with `ioreg` and hashes its
+case-sensitive value with SHA-256. The first 16 hexadecimal digits, uppercased,
+form the device ID sent to the provider. This follows the
+[FlClashX device ID algorithm](https://github.com/flclashx/FlClashX/blob/v0.5.12/lib/common/device_identity.dart).
 
-На macOS `device` читает IOPlatformUUID через системный ioreg, сохраняет
-регистр входа, вычисляет SHA-256 и переводит первые 16 hex-символов в верхний
-регистр по [реализации FlClashX v0.5.12](https://github.com/flclashx/FlClashX/blob/v0.5.12/lib/common/device_identity.dart).
-Исходный UUID не отправляется. Явный HWID используется как есть.
+[subscription](../internal/subscription) requests an HTTPS URL with a single
+token in the path. It rejects redirects and limits the decompressed response
+to 8 MiB. The profile must contain `proxies` and `proxy-groups`, unique proxy
+names, and at least one VLESS entry with a valid server, port, and UUID.
+Placeholder profiles fail validation. Connectivity tests run separately.
 
-`subscription` отправляет GET с проверкой TLS, без перенаправлений.
-Стандартный транспорт распаковывает gzip, чтение ограничено 8 МиБ после
-распаковки. HTTP-ошибки и ошибки YAML не пересказывают приватные входные данные.
-Проверяются группы, уникальность имён, заглушки и наличие VLESS с адресом,
-портом и UUID. Это структурная проверка, доступность определяется отдельно.
+## Local files
 
-`storage` создаёт каталоги 0700, временные файлы 0600 рядом с целевым,
-синхронизирует содержимое и закрывает дескриптор. Для первого создания
-используется жёсткая ссылка, исключающая перезапись при гонке. На файловых
-системах без жёстких ссылок экспорт выдаст ошибку. Для служебного кеша
-и состояния используется атомарное переименование. Атомарность обеспечивается
-для каждого файла отдельно. При ошибке обновления кеша успешный экспорт может
-остаться на диске. Проверенный YAML сохраняется без повторной сериализации.
+| Default path | Contents |
+| --- | --- |
+| `~/.config/nikki-proxy-switcher/config.yaml` | Application settings |
+| `~/.cache/nikki-proxy-switcher/subscriptions/current.yaml` | Last validated response, including credentials |
+| `~/.cache/nikki-proxy-switcher/healthchecks.json` | Latency results |
+| `~/.local/share/nikki-proxy-switcher/state.yaml` | Subscription update metadata |
 
-## Каталог и локальные измерения
+Set distinct `storage.cache_dir` and `storage.data_dir` values when switching
+between subscriptions. Changing `--config` alone leaves both paths unchanged.
 
-`proxy` декодирует параметры прокси в карты со строковыми ключами. Для
-fingerprint используется полный SHA-256 от JSON с отсортированными ключами,
-без корневого name. Сохраняются вложенные имена, массивы и их порядок.
-Форматирование и комментарии не влияют на результат. Сравнение версий
-подписки сопоставляет имена и затем fingerprint. Сопоставление с Nikki
-выполняется по fingerprint, возможны несколько ответов.
+[storage](../internal/storage) creates directories with mode `0700` and files
+with mode `0600`. It writes and syncs a temporary file beside the destination.
+New configs and exports use a hard link to prevent overwrites. Cache and state
+updates use atomic renames per file. An export can survive a failed cache update.
 
-`healthcheck` создаёт [адаптер Mihomo v1.19.35](https://github.com/MetaCubeX/mihomo/blob/v1.19.35/adapter/parser.go)
-для одной записи и вызывает URLTest и Close. Ограниченный пул начинает
-тайм-аут при старте работы. Один потребитель событий обновляет результаты.
-Значение unified-delay берётся из YAML. Поскольку флаг Mihomo общий для
-процесса, партии измерений сериализованы, внутри партии проверки параллельны.
-Как в [FlClashX](https://github.com/flclashx/FlClashX/blob/v0.5.12/core/delay.go),
-используется пустой список допустимых статусов. Второй HEAD-запрос при
-unified-delay выполняет сама библиотека. Кеш учитывает имя, fingerprint,
-параметры проверки и unified-delay. Отменённые задачи не затирают завершённые.
+## Proxy matching and latency
 
-Поддерживаются отдельные адаптеры vless, vmess, ss, ssr, trojan, socks5,
-http, hysteria2, tuic и anytls без внешних зависимостей. Цепочки, внешние
-ключи, плагины и привязка интерфейса дают ошибку проверки. Настройки ОС,
-локальные слушатели, REST API и полный запуск ядра не используются.
+[proxy](../internal/proxy) fingerprints each proxy with SHA-256 over JSON with
+sorted keys. It excludes the top-level `name` and retains nested names and array
+order. Subscription updates match entries by name, then compare fingerprints.
+Router matching uses only the fingerprint, so several rows can match.
 
-## Удалённая транзакция
+[healthcheck](../internal/healthcheck) creates a [Mihomo adapter](https://github.com/MetaCubeX/mihomo/blob/v1.19.35/adapter/parser.go)
+per proxy, calls `URLTest`, then closes the adapter. Tests run on the local
+computer without opening a listening port or changing system proxy settings.
+They support `vless`, `vmess`, `ss`, `ssr`, `trojan`, `socks5`, `http`, `hysteria2`,
+`tuic`, and `anytls`. Chains, external keys, plugins, and interface binding
+are unsupported.
 
-`router` вызывает системный ssh без TTY, с BatchMode, строгой проверкой
-ключа и без форвардингов. Командные аргументы экранируются по отдельности.
-Содержимое передаётся по stdin. Команды не требуют SFTP. Статус читается
-из init-скрипта и файла профиля. Локальный кеш служит только для сопоставления.
+By default, eight workers test `https://www.gstatic.com/generate_204`.
+The five-second timeout starts when a worker picks up a proxy. Mihomo's
+`unified-delay` setting applies to the whole process, so batches run one at
+a time. With the setting enabled, Mihomo sends a second HEAD request.
+Cached results depend on the name, fingerprint, test settings, and
+`unified-delay`. Cancellation preserves completed results.
 
-`nikki` редактирует yaml.Node. Весь объект заменяется, сохраняется только
-управляемое имя. Проверяется повторный разбор результата. Комментарии
-и порядок остальных разделов сохраняются в рамках возможностей yaml.v3.
-Форматирование может измениться. Отсутствие объекта, дубликаты и привязка
-самого управляемого объекта к YAML-якорю прерывают замену. Dry-run
-заканчивается до передачи нового файла на маршрутизатор.
+## Profile changes and recovery
 
-1. Приложение читает исходник и вычисляет SHA-256. На роутере каталог
-   `<профиль>.nps-lock` блокирует конкурирующие операции для этого файла.
-2. Скрипт проверяет контрольную сумму и создаёт побайтовую копию в закрытом
-   каталоге. Временный файл создаётся рядом с профилем через cp -p.
-   Новый YAML проверяется по SHA-256 и через `mihomo -d <run_dir> -t -f <временный файл>`, если команда
-   доступна. Конфигурации с зависимостями от среды Nikki могут не пройти
-   автономную валидацию. В таком случае применение прерывается.
-3. При включённой защите `nohup setsid` запускает независимый процесс
-   восстановления, а основной скрипт ждёт отметку готовности. Повторно
-   проверяется исходный файл, после чего mv заменяет его на том же разделе.
-4. После restart и статуса running второе SSH-соединение подтверждает
-   контрольную сумму нового файла. Подтверждение и восстановление конкурируют
-   за единственное удаление каталога с уникальным идентификатором операции.
-   При ошибке запуска восстановление начинается сразу.
-5. Без подтверждения процесс восстанавливает только ожидаемую версию
-   файла, проверяет копию, перезапускает Nikki и проверяет running.
-   При стороннем изменении или ошибке восстановления блокировка может
-   остаться для ручной диагностики. Не удаляйте её во время работы операции.
-6. Ротация выполняется после подтверждения. Для каждого пути профиля выделен
-   префикс nps с хешем, затем идут UTC-время и случайный идентификатор.
-   Ручное восстановление проходит тот же цикл, со своей резервной копией.
+[router](../internal/router) uses OpenSSH with strict host key checking,
+batch mode, and forwarding disabled. The profile travels over standard input.
+[nikki](../internal/nikki) replaces one YAML node, keeps its name, and parses
+the result again. Missing, duplicate, or anchored target entries stop the
+operation. YAML formatting may change. A dry run ends before upload.
 
-Нужны POSIX sh, стандартные утилиты OpenWrt, sha256sum, timeout, nohup и setsid.
-Скрипт не управляет UCI, профилями LuCI, фаерволом и правилами.
-Блокировка координирует только экземпляры приложения. Внешний редактор
-не участвует в блокировке. Между последней сверкой и mv остаётся малое
-окно гонки. Параллельное редактирование профиля следует исключить.
+The [update script](../internal/nikki/transaction.sh) runs on the router.
 
-## Интерфейс
+1. Acquire `<profile>.nps-lock` and compare the profile's SHA-256 checksum
+   with the copy read over SSH. Back up the entire original file.
+2. Stage the replacement beside the profile and verify its checksum. If
+   available, run `mihomo -d <run_dir> -t -f <staged-file>`. A validation
+   failure leaves the active file in place.
+3. With automatic rollback enabled, start the detached
+   [watchdog](../internal/nikki/watch.sh) and wait for it to signal readiness.
+   Recheck the original checksum, rename the staged file over the profile,
+   restart Nikki, and check its status. A failed restart triggers recovery.
+4. With automatic rollback enabled, a second SSH connection verifies the
+   replacement checksum. Confirmation and timeout compete to remove the same
+   pending directory. Only the process that removes it can proceed.
+5. On confirmation, prune old backups for this profile. On timeout, the
+   watchdog verifies the backup and checks that the active file still matches
+   the replacement before restoring the original and restarting Nikki.
 
-Bubble Tea получает события из фоновых команд, визуальная модель меняется
-только в Update. Встроенный ввод Bubbles используется для поиска. Цвета
-Lip Gloss адаптируются к светлому и тёмному фону. Любая операция записи
-в TUI требует отдельного подтверждения. В CLI изменение явно запрашивается
-командой apply или rollback.
+Manual rollback follows the same steps and backs up the current profile first.
+The lock only coordinates switcher instances. Avoid editing the file during an
+update. If recovery fails, inspect the service, profile, and backups before
+removing a leftover lock.

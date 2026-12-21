@@ -1,4 +1,4 @@
-// Package subscription downloads and verifies LastDep profiles.
+// Package subscription downloads and verifies Clash/Mihomo profiles.
 package subscription
 
 import (
@@ -8,19 +8,29 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"nikki-proxy-switcher/internal/config"
 )
 
 const maxSize = 8 << 20
 
-// Match the complete URL so userinfo, ports, escaped paths and query strings
-// cannot change the destination or smuggle another token.
-var lastDepURL = regexp.MustCompile(`^https://sub[.]lastdep[.]net/[A-Za-z0-9_-]+$`)
+// Use the configured HTTPS host and a single unescaped token. Disallow
+// userinfo, alternate ports, query strings, and fragments.
+var subscriptionURL = regexp.MustCompile(`^https://([A-Za-z0-9.-]+)/[A-Za-z0-9_-]+$`)
+
+func validURL(raw string) bool {
+	parts := subscriptionURL.FindStringSubmatch(raw)
+	if parts == nil {
+		return false
+	}
+	host := parts[1]
+	return validHost(host) && strings.Contains(host, ".") && !strings.HasSuffix(host, ".") && !isPlaceholder(host)
+}
 
 func Fetch(ctx context.Context, s config.Subscription, hwid string) ([]byte, error) {
-	if !lastDepURL.MatchString(s.URL) {
-		return nil, errors.New("expected a subscription URL of the form https://sub.lastdep.net/<token>")
+	if !validURL(s.URL) {
+		return nil, errors.New("invalid subscription URL: check the HTTPS host and token path")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.URL, nil)
 	if err != nil {
@@ -42,13 +52,13 @@ func Fetch(ctx context.Context, s config.Subscription, hwid string) ([]byte, err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("LastDep returned HTTP %d", res.StatusCode)
+		return nil, fmt.Errorf("subscription server returned HTTP %d", res.StatusCode)
 	}
 	if res.Header.Get("X-Hwid-Not-Supported") == "true" {
-		return nil, errors.New("LastDep rejected the device ID")
+		return nil, errors.New("subscription server rejected the device ID")
 	}
 	if res.Header.Get("X-Hwid-Max-Devices-Reached") == "true" {
-		return nil, errors.New("LastDep device limit reached")
+		return nil, errors.New("subscription device limit reached")
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxSize+1))
 	if err != nil {
@@ -67,10 +77,10 @@ func Fetch(ctx context.Context, s config.Subscription, hwid string) ([]byte, err
 func requestError(err error) error {
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
-		return fmt.Errorf("LastDep request timed out: %w", context.DeadlineExceeded)
+		return fmt.Errorf("subscription request timed out: %w", context.DeadlineExceeded)
 	case errors.Is(err, context.Canceled):
 		return context.Canceled
 	default:
-		return errors.New("LastDep request failed: check network, TLS and request settings")
+		return errors.New("subscription request failed: check network, TLS and request settings")
 	}
 }

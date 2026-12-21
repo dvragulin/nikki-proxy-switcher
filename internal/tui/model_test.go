@@ -112,7 +112,7 @@ func TestRefreshUsesNewSubscriptionOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := []byte("proxies: [{name: node-z, type: ss}, {name: other, type: ss}, {name: node-a, type: ss}]")
-	if err := os.WriteFile(filepath.Join(dir, "lastdep.yaml"), data, 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "current.yaml"), data, 0600); err != nil {
 		t.Fatal(err)
 	}
 	m.order = nameOrder
@@ -121,6 +121,6 @@ func TestRefreshUsesNewSubscriptionOrder(t *testing.T) {
 	m.Update(complete{})
 	rows := m.rows()
 	if len(rows) != 2 || rows[0].Name != "node-z" || rows[1].Name != "node-a" {
-		t.Fatal("failed to restore filtered LastDep order")
+		t.Fatal("failed to restore filtered subscription order")
 	}
 }

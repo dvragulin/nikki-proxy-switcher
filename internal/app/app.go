@@ -46,7 +46,7 @@ func Open(path string) (*App, error) {
 }
 
 func (a *App) cachePath() string {
-	return filepath.Join(a.Cfg.Storage.CacheDir, "subscriptions", "lastdep.yaml")
+	return filepath.Join(a.Cfg.Storage.CacheDir, "subscriptions", "current.yaml")
 }
 
 func (a *App) Catalog() (proxy.Catalog, error) {
@@ -66,7 +66,7 @@ func (a *App) Refresh(ctx context.Context, output string) (proxy.Changes, error)
 	var diff proxy.Changes
 	s := a.Cfg.Subscription
 	if s.URL == "" {
-		return diff, errors.New("set subscription.url before fetching")
+		return diff, errors.New("set subscription.url or export " + config.SubscriptionURLEnv + " before fetching")
 	}
 	hwid, err := device.Resolve(ctx, s.Device.HWID)
 	if err != nil {
@@ -106,7 +106,7 @@ func Fetch(ctx context.Context, path, output string) (string, error) {
 		return "", err
 	}
 	if output == "" {
-		output = time.Now().Format("lastdep-20060102-150405.yaml")
+		output = time.Now().Format("subscription-20060102-150405.yaml")
 	}
 	output, err = config.Expand(output)
 	if err != nil {

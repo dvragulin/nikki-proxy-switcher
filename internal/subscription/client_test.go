@@ -31,7 +31,7 @@ func TestValidation(t *testing.T) {
 }
 func TestHTTP(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "GET" || r.Host != "sub.lastdep.net" || r.Header.Get("x-hwid") != "TestDevice123" || r.UserAgent() != "FlClashX/v0.5.12 Platform/macos" || r.Header.Get("x-device-os") != "macOS" {
+		if r.Method != "GET" || r.Host != "sub.example.com" || r.Header.Get("x-hwid") != "TestDevice123" || r.UserAgent() != "FlClashX/v0.5.12 Platform/macos" || r.Header.Get("x-device-os") != "macOS" {
 			t.Error("wrong request")
 		}
 		switch r.URL.Path {
@@ -71,7 +71,7 @@ func TestHTTP(t *testing.T) {
 	s.Device.OSVersion = "1"
 	s.Device.Model = "Synthetic"
 	for _, path := range []string{"ok", "bad", "redirect", "too-big", "timeout"} {
-		s.URL = "https://sub.lastdep.net/" + path
+		s.URL = "https://sub.example.com/" + path
 		if path == "timeout" {
 			s.Timeout = 60 * time.Millisecond
 		}
@@ -91,9 +91,19 @@ func TestHTTP(t *testing.T) {
 	}
 }
 func TestURL(t *testing.T) {
-	for _, u := range []string{"http://sub.lastdep.net/a", "https://sub.lastdep.net.evil.example/a", "https://sub.lastdep.net@evil.example/a", "https://sub.lastdep.net/a?x", "https://sub.lastdep.net/", "https://sub.lastdep.net/a/b"} {
-		if lastDepURL.MatchString(u) {
-			t.Fatal(u)
+	for _, raw := range []string{"https://sub.example.com/a-B_0", "https://subscriptions.example.org/token"} {
+		if !validURL(raw) {
+			t.Errorf("valid URL rejected: %s", raw)
+		}
+	}
+	for _, raw := range []string{
+		"http://sub.example.com/a", "https://sub.example.com@evil.example/a",
+		"https://sub.example.com/a?x", "https://sub.example.com/", "https://sub.example.com/a/b",
+		"https://sub.example.com:8443/t", "https://127.0.0.1/t", "https://localhost/t",
+		"https://sub..example/a", "https://sub.example.com/%2f", "https://sub.example.com/a#x",
+	} {
+		if validURL(raw) {
+			t.Errorf("unsafe URL accepted: %s", raw)
 		}
 	}
 }

@@ -1,5 +1,4 @@
 subscription:
-  provider: lastdep
   url: ""
   user_agent: FlClashX/v0.5.12 Platform/macos
   device:

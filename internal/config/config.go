@@ -14,7 +14,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-const DefaultPath = "~/.config/nikki-proxy-switcher/config"
+const (
+	DefaultPath        = "~/.config/nikki-proxy-switcher/config.yaml"
+	SubscriptionURLEnv = "NIKKI_SWITCHER_SUB_URL"
+)
 
 type Storage struct {
 	CacheDir string `yaml:"cache_dir"`
@@ -56,7 +59,6 @@ type Config struct {
 	Storage      Storage      `yaml:"storage"`
 }
 type Subscription struct {
-	Provider  string        `yaml:"provider"`
 	URL       string        `yaml:"url"`
 	UserAgent string        `yaml:"user_agent"`
 	Device    Device        `yaml:"device"`
@@ -78,8 +80,8 @@ func Defaults() Config {
 		Healthcheck: Healthcheck{URL: "https://www.gstatic.com/generate_204", Timeout: 5 * time.Second, Concurrency: 8},
 		Storage:     Storage{CacheDir: "~/.cache/nikki-proxy-switcher", DataDir: "~/.local/share/nikki-proxy-switcher"},
 		Subscription: Subscription{
-			Provider: "lastdep", UserAgent: "FlClashX/v0.5.12 Platform/macos",
-			Device: Device{HWID: "auto", OS: "macOS"}, Timeout: 40 * time.Second,
+			UserAgent: "FlClashX/v0.5.12 Platform/macos",
+			Device:    Device{HWID: "auto", OS: "macOS"}, Timeout: 40 * time.Second,
 		},
 	}
 }
@@ -111,6 +113,20 @@ func Expand(path string) (string, error) {
 	return filepath.Join(home, strings.TrimPrefix(path, "~")), nil
 }
 
+// Resolve only the subscription URL. Never expand arbitrary environment
+// variables into a request or write the resolved value into the init template.
+func subscriptionURL(value string) string {
+	env := strings.TrimSpace(os.Getenv(SubscriptionURLEnv))
+	if env != "" {
+		return env
+	}
+	switch strings.TrimSpace(value) {
+	case SubscriptionURLEnv, "$" + SubscriptionURLEnv, "${" + SubscriptionURLEnv + "}":
+		return ""
+	}
+	return value
+}
+
 func Load(path string) (Config, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -124,11 +140,9 @@ func Load(path string) (Config, error) {
 	if dec.Decode(&cfg) != nil || dec.Decode(new(any)) != io.EOF {
 		return Config{}, errors.New("invalid config: check YAML, field names and types (one document expected)")
 	}
+	cfg.Subscription.URL = subscriptionURL(cfg.Subscription.URL)
 	s := cfg.Subscription
 	switch {
-	case s.Provider != "lastdep":
-		return Config{}, errors.New("subscription.provider must be lastdep")
-
 	case s.Timeout <= 0:
 		return Config{}, errors.New("subscription.timeout must be positive, e.g. 40s")
 	case strings.TrimSpace(s.UserAgent) == "" || strings.TrimSpace(s.Device.OS) == "":

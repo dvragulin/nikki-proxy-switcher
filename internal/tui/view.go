@@ -53,7 +53,7 @@ func (m *model) View() string {
 	if !m.catalog.Updated.IsZero() {
 		date = m.catalog.Updated.Local().Format("02 Jan 2006 15:04")
 	}
-	line(muted.Render(fmt.Sprintf("LastDep · %d proxies · %s", len(m.catalog.Items), date)))
+	line(muted.Render(fmt.Sprintf("Subscription · %d proxies · %s", len(m.catalog.Items), date)))
 	line("")
 	line(m.search.View())
 	count := m.height - 10

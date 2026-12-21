@@ -21,7 +21,7 @@ func validate(body []byte) error {
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(body))
 	if dec.Decode(&doc) != nil || dec.Decode(new(any)) != io.EOF {
-		return errors.New("expected a single Clash YAML document from LastDep")
+		return errors.New("expected a single Clash YAML subscription document")
 	}
 	if len(doc.Proxies) == 0 || len(doc.Groups) == 0 {
 		return errors.New("subscription needs non-empty proxies and proxy-groups")
@@ -41,7 +41,7 @@ func validate(body []byte) error {
 		kind, _ := p["type"].(string)
 		lower := strings.ToLower(name)
 		if strings.Contains(lower, "приложение не поддерживается") || strings.Contains(lower, "unsupported application") || isPlaceholder(server) {
-			return errors.New("LastDep returned a placeholder: check device support and subscription limits")
+			return errors.New("subscription contains a placeholder: check device support and subscription limits")
 		}
 		if strings.EqualFold(kind, "vless") && validVLESS(p, server) {
 			hasVLESS = true
